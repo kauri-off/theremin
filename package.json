@@ -1,0 +1,31 @@
+{
+  "name": "theremin",
+  "private": true,
+  "version": "0.0.1-alpha",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:browser": "npm run build && node tests/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@mediapipe/tasks-vision": "^0.10.35",
+    "lucide": "^1.96.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://kauri-off.github.io/theremin/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kauri-off/theremin.git"
+  }
+}
