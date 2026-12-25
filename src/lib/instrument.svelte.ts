@@ -1,5 +1,6 @@
 import { Camera } from './engine/camera'
-import { Gestures, staleMs, type Hand, type Mode } from './engine/gestures'
+import { Gestures, staleMs, type GestureFrame } from './engine/gestures'
+import { Calibration, calibrationHint, defaultBounds, profile, type Bounds, type Hand, type Mode, type Tracking } from './engine/tracking'
 import { buildTuning, clamp, defaultTuning, Intonation, Lesson, type Tuning } from './engine/music'
 import { Synth } from './engine/synth'
 import { defaults, loadSettings, saveSettings } from './settings'
@@ -16,8 +17,18 @@ export class Instrument {
   level = $state(0)
   step = $state(0)
   pointer = $state<number>()
-  lead = $state.raw<Hand>()
-  volume = $state.raw<Hand>()
+  hands = $state.raw<Hand[]>([])
+  detected = $state.raw<GestureFrame>()
+  tracking = $state.raw(defaults.tracking)
+  pinch = $derived(this.tracking.volume === 'pinch')
+  private calibrations = $state.raw(defaults.calibrations)
+  private profile = $derived(profile(this.mode, this.tracking))
+  calibrated = $derived(this.calibrations[this.profile])
+  bounds = $derived(this.calibrated ?? defaultBounds(this.mode, this.pinch))
+  private calibration = $state.raw<Calibration>()
+  calibrating = $derived(!!this.calibration)
+  draft = $state.raw<Bounds>()
+  hint = $derived(this.draft ? calibrationHint(this.draft, this.pinch) : 'Покажите руки в кадре')
   error = $state('')
   private message = $state('')
   private camera = $state.raw<Camera>()
@@ -38,16 +49,21 @@ export class Instrument {
   private frame = 0
 
   restoreSettings() {
-    const { right, two, assisted, masterVolume, ...tuning } = loadSettings()
+    const { right, two, assisted, masterVolume, tracking, calibrations, ...tuning } = loadSettings()
     this.mode = { right, two }
     this.assisted = assisted
     this.masterVolume = masterVolume
+    this.tracking = tracking
+    this.calibrations = calibrations
     this.tuning = tuning
     this.resetLesson()
   }
 
   persistSettings() {
-    saveSettings({ ...this.mode, ...this.tuning, assisted: this.assisted, masterVolume: this.masterVolume })
+    saveSettings({
+      ...this.mode, ...this.tuning, assisted: this.assisted, masterVolume: this.masterVolume,
+      tracking: this.tracking, calibrations: this.calibrations,
+    })
   }
 
   setMasterVolume(percent: number) {
@@ -62,13 +78,13 @@ export class Instrument {
 
   private tick = (now: number) => {
     this.frame = 0
-    if (now - this.lastFrame >= staleMs && this.lead) {
+    if (now - this.lastFrame >= staleMs && this.hands.length) {
       this.lost('Нет новых кадров')
       return
     }
     this.lesson.update(now, this.pitch, this.masterVolume ? this.level : 0)
     this.step = this.lesson.index
-    if (this.level || this.lead) this.frame = requestAnimationFrame(this.tick)
+    if (this.level || this.hands.length) this.frame = requestAnimationFrame(this.tick)
   }
 
   private sound(position: number, volume: number) {
@@ -128,9 +144,37 @@ export class Instrument {
   setMode(mode: Mode) {
     this.mode = mode
     this.persistSettings()
+    this.endCalibration()
+  }
+
+  setTracking(change: Partial<Tracking>) {
+    this.tracking = { ...this.tracking, ...change }
+    this.persistSettings()
+    if (change.pitch || change.volume) this.endCalibration()
+  }
+
+  startCalibration(video: HTMLVideoElement) {
+    if (!this.live) this.toggleCamera(video)
+    if (!this.live) return
+    this.calibration = new Calibration()
+    this.ignoreBefore = performance.now()
+    this.lost('Покажите руки в кадре')
+  }
+
+  endCalibration(action: 'save' | 'reset' | 'cancel' = 'cancel') {
+    if (action !== 'cancel') {
+      const updated = { ...this.calibrations }
+      if (action === 'reset') delete updated[this.profile]
+      else if (this.draft && !this.hint) updated[this.profile] = this.draft
+      else return
+      this.calibrations = updated
+      this.persistSettings()
+    }
+    this.calibration = undefined
+    this.draft = undefined
     if (this.live) {
       this.ignoreBefore = performance.now()
-      this.lost('Покажите руки и опустите громкость')
+      this.lost(this.pinch ? 'Сомкните пальцы' : 'Опустите руку в нижнюю зону')
     }
   }
 
@@ -147,21 +191,35 @@ export class Instrument {
   private receive = (hands: Hand[], time: number) => {
     if (time < this.ignoreBefore || time <= this.lastFrame) return
     if (performance.now() - time >= staleMs) return this.lost('Кадры запаздывают')
-    const result = this.gestures.read(hands, this.mode, time)
-    if (result.error !== undefined) return this.lost(result.error)
+    const result = this.gestures.read(hands, this.mode, time, this.tracking, this.bounds)
+    if (result.error !== undefined) return this.lost(result.error, hands, time)
+    this.hands = hands
     this.lastFrame = time
-    this.lead = result.lead
-    this.volume = this.mode.two ? result.volume : undefined
+    this.detected = result
+    if (this.calibration) {
+      this.calibration.add(result.rawX, result.rawLevel, this.pinch)
+      this.draft = this.calibration.bounds
+      this.message = this.hint || 'Диапазон готов · сохраните калибровку'
+      this.sound(result.x, 0)
+      return
+    }
     this.sound(result.x, result.level)
     const side = this.mode.two ? this.mode.right ? 'левую ' : 'правую ' : ''
+    if (this.pinch) {
+      this.message = !result.armed ? 'Сомкните большой и указательный пальцы'
+        : this.level ? 'Идёт игра' : 'Тишина · разведите пальцы для звука'
+      return
+    }
     this.message = !result.armed ? 'Опустите ' + side + 'руку в нижнюю зону'
       : this.level ? 'Идёт игра' : 'Тишина · поднимите руку для звука'
   }
 
-  private lost(message: string) {
+  private lost(message: string, hands: Hand[] = [], time = -Infinity) {
     this.message = message
-    this.lastFrame = -Infinity
-    this.lead = this.volume = undefined
+    this.hands = hands
+    this.lastFrame = time
+    this.detected = undefined
+    this.calibration?.interrupt()
     this.gestures.reset()
     this.tune.reset()
     this.sound(this.position, 0)
@@ -170,6 +228,8 @@ export class Instrument {
   stop(error = '') {
     this.camera?.stop()
     this.camera = undefined
+    this.calibration = undefined
+    this.draft = undefined
     this.synth?.close()
     this.synth = undefined
     this.pointer = undefined

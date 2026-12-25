@@ -30,3 +30,21 @@ it('отбрасывает неизвестную гамму и недопуст
   vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(saved) })
   expect(loadSettings()).toEqual({ ...defaults, masterVolume: 45 })
 })
+
+it('восстанавливает точки и только корректные диапазоны камеры', () => {
+  const bounds = { left: .2, right: .8, quiet: .3, loud: 1.4 }
+  const saved = {
+    tracking: { pitch: 'toString', volume: 'pinch', skeleton: true },
+    calibrations: {
+      'one/palm/pinch': bounds,
+      'right/index/wrist': bounds,
+      'left/index/pinch': { ...bounds, left: .79 },
+      'one/pink/pinch': bounds,
+    },
+  }
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(saved) })
+  expect(loadSettings()).toEqual({
+    ...defaults, tracking: { pitch: 'palm', volume: 'pinch', skeleton: true },
+    calibrations: { 'one/palm/pinch': bounds },
+  })
+})

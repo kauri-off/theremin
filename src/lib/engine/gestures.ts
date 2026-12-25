@@ -1,17 +1,10 @@
 import { clamp } from './music'
+import { anchor, defaultBounds, defaultTracking, type Hand, type Mode } from './tracking'
 
-export type Point = { x: number, y: number }
-export type Hand = Point & { side: string }
-export type Mode = { two: boolean, right: boolean }
 export const staleMs = 250
+export type GestureFrame = Extract<ReturnType<Gestures['read']>, { level: number }>
 
-export function palm(points: Point[], side: string): Hand {
-  const anchors = [0, 5, 9, 13, 17]
-  const mean = (axis: keyof Point) => anchors.reduce((sum, i) => sum + points[i][axis], 0) / anchors.length
-  return { x: 1 - mean('x'), y: mean('y'), side }
-}
-
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const distance = (a: Hand, b: Hand) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export class Gestures {
   private previous: Hand[] = []
@@ -27,7 +20,8 @@ export class Gestures {
     this.lowFrames = 0
   }
 
-  read(hands: Hand[], mode: Mode, now: number) {
+  read(hands: Hand[], mode: Mode, now: number, tracking = defaultTracking,
+    bounds = defaultBounds(mode, tracking.volume === 'pinch')) {
     if (now - this.time >= staleMs) this.reset()
     const dt = now - this.time
     this.time = now
@@ -49,8 +43,16 @@ export class Gestures {
     }
     const lead = mode.two && mode.right ? right : left
     const volume = mode.two && !mode.right ? right : left
-    const x = mode.two ? (lead.x - (mode.right ? 0.51 : 0.09)) / 0.4 : (lead.x - 0.15) / 0.7
-    const y = (0.72 - volume.y) / 0.48
+    const pitchPoint = anchor(lead, tracking.pitch)
+    const volumePoint = tracking.volume === 'pinch' ? undefined : anchor(volume, tracking.volume)
+    const rawX = clamp(pitchPoint.x)
+    const rawLevel = volumePoint ? clamp(1 - volumePoint.y) : volume.pinch
+    if (!Number.isFinite(rawLevel) || rawLevel > 3 || !Number.isFinite(rawX)) {
+      this.reset()
+      return { error: 'Покажите кисть целиком' }
+    }
+    const x = (rawX - bounds.left) / (bounds.right - bounds.left)
+    const y = (rawLevel - bounds.quiet) / (bounds.loud - bounds.quiet)
     const blend = this.previous.length ? 1 - Math.exp(-dt / 26) : 1
     this.previous = sorted
     this.x += (clamp(x) - this.x) * blend
@@ -58,6 +60,6 @@ export class Gestures {
     this.lowFrames = y <= 0 ? this.lowFrames + 1 : 0
     if (this.lowFrames >= 2) this.armed = true
     const level = this.armed && this.lowFrames < 2 ? clamp((this.y - 0.045) / 0.955) : 0
-    return { x: this.x, level, armed: this.armed, lead, volume }
+    return { x: this.x, level, armed: this.armed, volume, pitchPoint, volumePoint, rawX, rawLevel }
   }
 }

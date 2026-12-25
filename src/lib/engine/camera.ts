@@ -1,4 +1,4 @@
-import type { Hand } from './gestures'
+import type { Hand } from './tracking'
 
 export class Camera {
   private stream?: MediaStream

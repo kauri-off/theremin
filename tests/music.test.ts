@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { Gestures, palm, staleMs, type Hand } from '../src/lib/engine/gestures'
+import { Gestures, staleMs } from '../src/lib/engine/gestures'
+import { trackHand, type Hand } from '../src/lib/engine/tracking'
 import { buildTuning, defaultTuning, hz, Intonation, Lesson, octaveOf, scales, type Scale } from '../src/lib/engine/music'
 
 const { intervals: scale, phrase } = buildTuning(defaultTuning)
-const left = (x: number, y: number): Hand => ({ x, y, side: 'Left' })
-const right = (x: number, y: number): Hand => ({ x, y, side: 'Right' })
+const left = (x: number, y: number): Hand => ({ x, y, points: [], pinch: 0, side: 'Left' })
+const right = (x: number, y: number): Hand => ({ x, y, points: [], pinch: 0, side: 'Right' })
 const two = { two: true, right: true }
 const one = { two: false, right: false }
 
@@ -98,7 +99,7 @@ describe('Кисти', () => {
   it('отражает центр ладони и исключает кончики пальцев', () => {
     const points = Array.from({length:21}, () => ({x:.25,y:.75}))
     points[8] = {x:.7,y:.2}
-    expect(palm(points,'Left')).toEqual(left(.75,.75))
+    expect(trackHand(points, points.map(p => ({...p, z: 0})), 'Left')).toMatchObject({ x: .75, y: .75, side: 'Left' })
   })
 
   it.each([true,false])('разделяет оси при перестановке массива, ведущая правая %s', leadRight => {

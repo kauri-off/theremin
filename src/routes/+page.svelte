@@ -7,6 +7,7 @@
   import LessonStrip from '#lib/components/LessonStrip.svelte'
   import TuningControls from '#lib/components/TuningControls.svelte'
   import Controls from '#lib/components/Controls.svelte'
+  import CameraSettings from '#lib/components/CameraSettings.svelte'
   import Tracking from '#lib/components/Tracking.svelte'
   import MasterVolume from '#lib/components/MasterVolume.svelte'
   import Help from '#lib/components/Help.svelte'
@@ -68,6 +69,7 @@
     <TuningControls {instrument} />
     <LessonStrip {instrument} />
     <Controls {instrument} />
+    <CameraSettings {instrument} {video} />
   </div>
 
   <footer class="flex items-center justify-between gap-3 px-1 pt-6 text-xs text-muted sm:px-3 sm:text-[13px] max-sm:justify-center">

@@ -1,7 +1,7 @@
 import { HandLandmarker } from '@mediapipe/tasks-vision'
 import loader from '@mediapipe/tasks-vision/vision_wasm_module_internal.js?url'
 import binary from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url'
-import { palm } from './gestures'
+import { trackHand } from './tracking'
 
 let tracker: HandLandmarker
 
@@ -21,7 +21,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ ready: true })
     } else {
       const result = tracker.detectForVideo(data.bitmap, data.time)
-      const hands = result.landmarks.map((points, i) => palm(points, result.handedness[i][0].categoryName))
+      const hands = result.landmarks.map((points, i) => trackHand(points, result.worldLandmarks[i], result.handedness[i][0].categoryName))
       self.postMessage({ hands, time: data.time })
     }
   } catch (error) {

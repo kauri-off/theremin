@@ -76,7 +76,7 @@
         </div>
       {/each}
       <Wave pitch={instrument.pitch} level={instrument.level} />
-      {#if instrument.lead && instrument.assisted}
+      {#if instrument.detected && instrument.assisted}
         <div class="absolute top-0 size-2.5 -translate-1/2 rounded-full bg-white" style:left={instrument.position * 100 + '%'}></div>
       {/if}
       <div class={['cursor', { playing: instrument.level > 0 }]}
