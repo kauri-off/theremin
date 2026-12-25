@@ -22,7 +22,7 @@ it('отражает точки, учитывает глубину щипка и
   expect(hand(.8, .03).pinch).toBeCloseTo(.8)
 })
 
-it('разрешает звук после двух кадров с закрытым щипком и сбрасывает после потери', () => {
+it('сохраняет управление щипком после короткой потери и некорректного кадра', () => {
   const g = new Gestures()
   let t = 0
   const read = (gap: number) => g.read([hand(gap)], one, t += 33, pinch)
@@ -37,8 +37,11 @@ it('разрешает звук после двух кадров с закрыт
   read(.15)
   expect(read(.15).level).toBe(0)
   g.read([], one, t += 33, pinch)
-  expect(read(1.2).level).toBe(0)
+  expect(read(1.2).level).toBeGreaterThan(0)
   expect(read(NaN).error).toBeTruthy()
+  expect(read(.8).level).toBeGreaterThan(0)
+  t += 1000
+  expect(read(1.2).level).toBe(0)
 })
 
 it('раздельно выбирает точки обеих осей и применяет калибровку', () => {
@@ -62,6 +65,8 @@ it('в режиме двух рук измеряет щипок на второ�
   read(.1, 0)
   expect(read(.1, 33).armed).toBe(true)
   expect(read(1, 66).level).toBeGreaterThan(0)
+  g.read([{ ...hand(1), x: .8 }], { two: true, right: true }, 99, pinch)
+  expect(read(1, 400).level).toBeGreaterThan(0)
 })
 
 it('отбрасывает одиночные скачки и требует заметного движения при калибровке', () => {

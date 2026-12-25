@@ -348,6 +348,20 @@ async function cameraSettingsTest() {
   await page.evaluate(() => window.gap = 1.2)
   await status('Идёт игра')
   await tone(329.63)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => new Promise(resolve => {
+    const receive = window.worker.onmessage
+    window.worker.onmessage = event => {
+      window.worker.onmessage = receive
+      setTimeout(() => receive.call(window.worker, event), 500)
+      resolve()
+    }
+  }))
+  await status('Нет новых кадров')
+  await silent()
+  await status('Идёт игра')
+  await tone(329.63)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.evaluate(() => window.gap = .1)
   await status('Тишина')
   await silent()
@@ -433,6 +447,12 @@ async function modelTest() {
   await moveHands([])
   await status('Покажите')
   await silent()
+  await moveHands([[.37,.39]])
+  await status('Идёт игра')
+  await tone(329.63)
+  await moveHands([])
+  await status('Покажите')
+  await wait(950)
   await moveHands([[.37,.39]])
   await status('Опустите')
   await silent()

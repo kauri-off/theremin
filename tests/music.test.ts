@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Gestures, staleMs } from '../src/lib/engine/gestures'
+import { Gestures, recoveryMs, staleMs } from '../src/lib/engine/gestures'
 import { trackHand, type Hand } from '../src/lib/engine/tracking'
 import { buildTuning, defaultTuning, hz, Intonation, Lesson, octaveOf, scales, type Scale } from '../src/lib/engine/music'
 
@@ -120,20 +120,44 @@ describe('Кисти', () => {
     expect(g.read([right(.21,.4),left(.71,.4)], mode,231).error).toBeTruthy()
   })
 
-  it('сбрасывает готовность после пропуска, смены кисти и остановки кадров', () => {
+  it('продолжает игру после короткой задержки, пропуска и ошибочной смены стороны', () => {
     const g = new Gestures()
-    const read = (y:number,t:number) => g.read([right(.43,y)],one,t)
-    expect(read(.5,0).level).toBe(0)
-    read(.75,33)
-    read(.75,66)
-    expect(read(.5,99).level).toBeGreaterThan(0)
-    expect(read(.5,99+staleMs).level).toBe(0)
-    read(.75,400)
-    read(.75,433)
-    expect(g.read([left(.43,.5)],one,466).error).toBeTruthy()
-    expect(read(.5,500).level).toBe(0)
-    expect(g.read([],one,533).error).toBeTruthy()
-    expect(read(.5,566).level).toBe(0)
-    expect(g.read([right(.6,.5)],two,600).error).toBeTruthy()
+    const read = (y: number, t: number) => g.read([right(.43, y)], one, t)
+    expect(read(.5, 0).level).toBe(0)
+    read(.75, 33)
+    read(.75, 66)
+    expect(read(.5, 99).level).toBeGreaterThan(0)
+    expect(read(.5, 99 + staleMs).level).toBeGreaterThan(0)
+    expect(g.read([left(.43, .5)], one, 400).hold).toBe(true)
+    expect(read(.5, 433).level).toBeGreaterThan(0)
+    expect(g.read([], one, 466).hold).toBe(true)
+    expect(g.read([], one, 599).hold).toBe(false)
+    expect(read(.5, 700).level).toBeGreaterThan(0)
+    expect(g.read([right(.9, .2)], one, 733).error).toBeTruthy()
+    expect(read(.5, 766).level).toBeGreaterThan(0)
+    expect(g.read([right(.6, .5)], two, 800).error).toBeTruthy()
+  })
+
+  it('отсчитывает время восстановления от последнего достоверного кадра', () => {
+    const g = new Gestures()
+    g.read([right(.4, .8)], one, 0)
+    g.read([right(.4, .8)], one, 50)
+    expect(g.read([right(.4, .55)], one, 100).level).toBeGreaterThan(0)
+    for (let t = 150; t < 100 + recoveryMs; t += 50) {
+      expect(g.read(t % 100 ? [] : [left(.4, .55)], one, t).error).toBeTruthy()
+    }
+    expect(g.read([right(.4, .55)], one, 100 + recoveryMs).armed).toBe(false)
+  })
+
+  it('требует два подряд достоверных кадра тишины при старте и после сброса', () => {
+    const g = new Gestures()
+    const quiet = [right(.4, .8)]
+    g.read(quiet, one, 0)
+    g.read([], one, 33)
+    expect(g.read(quiet, one, 66).armed).toBe(false)
+    expect(g.read(quiet, one, 66 + staleMs).armed).toBe(false)
+    expect(g.read(quiet, one, 400).armed).toBe(true)
+    g.reset()
+    expect(g.read([right(.4, .55)], one, 433).level).toBe(0)
   })
 })

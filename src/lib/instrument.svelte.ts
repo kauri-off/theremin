@@ -158,7 +158,7 @@ export class Instrument {
     if (!this.live) return
     this.calibration = new Calibration()
     this.ignoreBefore = performance.now()
-    this.lost('Покажите руки в кадре')
+    this.resetTracking('Покажите руки в кадре')
   }
 
   endCalibration(action: 'save' | 'reset' | 'cancel' = 'cancel') {
@@ -174,7 +174,7 @@ export class Instrument {
     this.draft = undefined
     if (this.live) {
       this.ignoreBefore = performance.now()
-      this.lost(this.pinch ? 'Сомкните пальцы' : 'Опустите руку в нижнюю зону')
+      this.resetTracking(this.pinch ? 'Сомкните пальцы' : 'Опустите руку в нижнюю зону')
     }
   }
 
@@ -192,7 +192,10 @@ export class Instrument {
     if (time < this.ignoreBefore || time <= this.lastFrame) return
     if (performance.now() - time >= staleMs) return this.lost('Кадры запаздывают')
     const result = this.gestures.read(hands, this.mode, time, this.tracking, this.bounds)
-    if (result.error !== undefined) return this.lost(result.error, hands, time)
+    if (result.error !== undefined) {
+      if (result.hold && this.detected && !this.calibration) return
+      return this.lost(result.error, hands, time)
+    }
     this.hands = hands
     this.lastFrame = time
     this.detected = result
@@ -214,13 +217,18 @@ export class Instrument {
       : this.level ? 'Идёт игра' : 'Тишина · поднимите руку для звука'
   }
 
+  private resetTracking(message: string) {
+    this.gestures.reset()
+    this.lost(message)
+  }
+
   private lost(message: string, hands: Hand[] = [], time = -Infinity) {
     this.message = message
     this.hands = hands
     this.lastFrame = time
     this.detected = undefined
     this.calibration?.interrupt()
-    this.gestures.reset()
+    this.gestures.interrupt()
     this.tune.reset()
     this.sound(this.position, 0)
   }
@@ -236,6 +244,6 @@ export class Instrument {
     this.error = error
     if (this.frame) cancelAnimationFrame(this.frame)
     this.frame = 0
-    this.lost('')
+    this.resetTracking('')
   }
 }
