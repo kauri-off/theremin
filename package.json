@@ -1,23 +1,36 @@
 {
   "name": "theremin",
   "private": true,
-  "version": "0.0.1-alpha",
+  "version": "0.0.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run check && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:browser": "npm run build && node tests/browser.mjs"
+    "test:browser": "npm run build && node tests/browser.mjs",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "prepare": "svelte-kit sync"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
+    "@internationalized/date": "^3.12.4",
+    "@lucide/svelte": "^1.96.0",
     "@mediapipe/tasks-vision": "^0.10.35",
-    "lucide": "^1.96.0"
+    "bits-ui": "^2.24.3"
   },
   "devDependencies": {
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "playwright": "^1.66.1",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
@@ -27,5 +40,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kauri-off/theremin.git"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
   }
 }

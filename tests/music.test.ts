@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Gestures, palm, staleMs, type Hand } from '../src/gestures'
-import { hz, Intonation, Lesson, phrase, scale } from '../src/music'
+import { Gestures, palm, staleMs, type Hand } from '../src/lib/engine/gestures'
+import { buildTuning, defaultTuning, hz, Intonation, Lesson, octaveOf, scales, type Scale } from '../src/lib/engine/music'
 
+const { intervals: scale, phrase } = buildTuning(defaultTuning)
 const left = (x: number, y: number): Hand => ({ x, y, side: 'Left' })
 const right = (x: number, y: number): Hand => ({ x, y, side: 'Right' })
 const two = { two: true, right: true }
@@ -34,7 +35,7 @@ describe('Высота', () => {
   })
 
   it('не засчитывает тихий поиск, короткое попадание и фразу без паузы', () => {
-    const lesson = new Lesson()
+    const lesson = new Lesson(phrase)
     lesson.update(0,0,1)
     lesson.update(80,0,0)
     lesson.update(400,0,0)
@@ -46,6 +47,50 @@ describe('Высота', () => {
     expect(lesson.index).toBe(5)
     lesson.update(2200,0,0)
     expect(lesson.index).toBe(6)
+  })
+})
+
+describe('Музыкальные настройки', () => {
+  it.each(Object.keys(scales) as Scale[])('проверяет все тональности и октавы для %s', scale => {
+    for (let root = 0; root < 12; root++) {
+      for (let octave = 2; octave <= 6; octave++) {
+        const { base, intervals, notes, phrase } = buildTuning({ root, octave, scale })
+        const tune = new Intonation()
+        expect(octaveOf(base)).toBe(octave)
+        expect(octaveOf(base + 12)).toBe(octave + 1)
+        expect(hz(base + 12)).toBeCloseTo(2 * hz(base))
+        expect(notes[0]).toEqual(notes[12])
+        expect(phrase.every(note => intervals.includes(note))).toBe(true)
+        const steps = intervals.length - 1
+        for (let i = 0; i < steps; i++) {
+          expect(tune.pitch(i / steps, true, intervals)).toBe(intervals[i])
+          expect(tune.pitch((i + .6) / steps, true, intervals)).toBe(intervals[i])
+          expect(tune.pitch((i + .7) / steps, true, intervals)).toBe(intervals[i + 1])
+        }
+        expect(tune.pitch(.375, false, intervals)).toBe(4.5)
+      }
+    }
+  })
+
+  it('переходит через До и использует минорную терцию в упражнении', () => {
+    const { base, intervals, notes, phrase } = buildTuning({ root: 9, octave: 3, scale: 'minor' })
+    expect(intervals.map(i => notes[i].symbol)).toEqual(['A','B','C','D','E','F','G','A'])
+    expect(hz(base)).toBe(220)
+    expect(octaveOf(base + 3)).toBe(4)
+    expect(phrase).toEqual([0,3,7,3,0])
+    const lesson = new Lesson(phrase)
+    phrase.forEach((note,i) => {
+      lesson.update(i*300,note,.8)
+      lesson.update(i*300+160,note,.8)
+    })
+    expect(lesson.index).toBe(5)
+  })
+
+  it('подписывает диезы и бемоли в соответствии с тональностью', () => {
+    for (const [root, expected] of [[5, 'F G A B♭ C D E F'], [6, 'F♯ G♯ A♯ B C♯ D♯ E♯ F♯']] as const) {
+      const { intervals, notes } = buildTuning({ root, octave: 4, scale: 'major' })
+      expect(intervals.map(i => notes[i].symbol).join(' ')).toBe(expected)
+    }
   })
 })
 

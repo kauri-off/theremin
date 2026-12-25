@@ -5,14 +5,20 @@ export class Synth {
   private ctx = new AudioContext({ latencyHint: 'interactive' })
   private oscillator = this.ctx.createOscillator()
   private gain = this.ctx.createGain()
+  private output = this.ctx.createGain()
   private level = 0
 
-  constructor() {
+  constructor(masterVolume: number) {
     const harmonics = new Float32Array([0, 1, 0.14, 0.042, 0.016])
     this.oscillator.setPeriodicWave(this.ctx.createPeriodicWave(new Float32Array(5), harmonics))
     this.gain.gain.value = 0
-    this.oscillator.connect(this.gain).connect(this.ctx.destination)
+    this.output.gain.value = masterVolume / 100
+    this.oscillator.connect(this.gain).connect(this.output).connect(this.ctx.destination)
     this.oscillator.start()
+  }
+
+  setMasterVolume(percent: number) {
+    this.output.gain.setTargetAtTime(percent / 100, this.ctx.currentTime, 0.012)
   }
 
   resume() {
